@@ -3,6 +3,7 @@ package prompt
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 	"unicode"
@@ -537,7 +538,9 @@ func (p *Prompt) readBuffer(bufCh chan []byte, stopCh chan struct{}) {
 				bufCh <- newBytes
 			}
 		}
-		time.Sleep(10 * time.Millisecond)
+		if runtime.GOOS != "windows" {
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 }
 
