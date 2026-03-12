@@ -317,6 +317,14 @@ func WithExitChecker(fn ExitChecker) Option {
 	}
 }
 
+// WithSignalChecker set an hook function to checks if go-prompt should ignore a signal
+func WithSignalChecker(fn SignalChecker) Option {
+	return func(p *Prompt) error {
+		p.signalChecker = fn
+		return nil
+	}
+}
+
 func DefaultExecuteOnEnterCallback(p *Prompt, indentSize int) (int, bool) {
 	return 0, true
 }

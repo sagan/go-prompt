@@ -11,7 +11,7 @@ import (
 	"github.com/elk-language/go-prompt/debug"
 )
 
-func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, stop chan struct{}) {
+func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, stop chan struct{}, checker SignalChecker) {
 	in := p.reader
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(
@@ -28,6 +28,9 @@ func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, stop ch
 			debug.Log("stop handleSignals")
 			return
 		case s := <-sigCh:
+			if checker != nil && checker(s) {
+				continue
+			}
 			switch s {
 			case syscall.SIGINT: // kill -SIGINT XXXX or Ctrl+c
 				debug.Log("Catch SIGINT")

@@ -26,6 +26,9 @@ type Executor func(string)
 // Exit means exit go-prompt (not the overall Go program)
 type ExitChecker func(in string, breakline bool) bool
 
+// Return true to ignore signal (like SIGINT, which cause the go-prompt to exit)
+type SignalChecker func(signal os.Signal) bool
+
 // ExecuteOnEnterCallback is a function that receives
 // user input after Enter has been pressed
 // and determines whether the input should be executed.
@@ -55,6 +58,7 @@ type Prompt struct {
 	keyBindMode            KeyBindMode
 	completionOnDown       bool
 	exitChecker            ExitChecker
+	signalChecker          SignalChecker
 	executeOnEnterCallback ExecuteOnEnterCallback
 	skipClose              bool
 	completionReset        bool
@@ -86,10 +90,26 @@ func (p *Prompt) Run() {
 	exitCh := make(chan int)
 	winSizeCh := make(chan *WinSize)
 	stopHandleSignalCh := make(chan struct{})
-	go p.handleSignals(exitCh, winSizeCh, stopHandleSignalCh)
+	resetCh := make(chan struct{})
+
+	signalChecker := func(signal os.Signal) bool {
+		if p.signalChecker != nil && p.signalChecker(signal) {
+			resetCh <- struct{}{}
+			return true
+		}
+		return false
+	}
+	go p.handleSignals(exitCh, winSizeCh, stopHandleSignalCh, signalChecker)
 
 	for {
 		select {
+		case <-resetCh:
+			// reset current input and start new line, similar to press "Ctrl+C" in Linux shell
+			p.renderer.BreakLine(p.buffer, p.lexer)
+			p.buffer = NewBuffer()
+			p.history.Clear()
+			p.completion.Reset()
+			p.renderer.Render(p.buffer, p.completion, p.lexer)
 		case b := <-bufCh:
 			if shouldExit, rerender, input := p.feed(b); shouldExit {
 				p.renderer.BreakLine(p.buffer, p.lexer)
@@ -117,7 +137,7 @@ func (p *Prompt) Run() {
 				// Set raw mode
 				debug.AssertNoError(p.reader.Open())
 				go p.readBuffer(bufCh, stopReadBufCh)
-				go p.handleSignals(exitCh, winSizeCh, stopHandleSignalCh)
+				go p.handleSignals(exitCh, winSizeCh, stopHandleSignalCh, signalChecker)
 			} else if rerender {
 				if p.completion.shouldUpdate {
 					p.completion.Update(*p.buffer.Document())
